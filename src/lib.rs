@@ -1,6 +1,7 @@
 #![forbid(unsafe_code)]
 //! A small database actor with optional local WAL persistence.
 pub mod durable;
+pub mod relational;
 use std::collections::BTreeMap;
 use std::sync::mpsc::{self, SyncSender};
 use std::thread::{self, JoinHandle};
