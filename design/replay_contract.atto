@@ -1,0 +1,39 @@
+// Host/guest contract fixture for a proposed persistent reducer.
+// The actual WAL and restart semantics are implemented in Rust only.
+// This Atto program checks the deterministic transition prefix that replay
+// must reconstruct; it intentionally performs no filesystem operations.
+define class ReplayState as
+  let mut Array<int> rows = [100, 20, 0];
+  let int revision = 0;
+
+  pub apply(mut self ReplayState)(int next, int source, int destination, int amount): int {
+    if next != self.revision + 1 || source < 0 || source >= 3 || destination < 0 || destination >= 3 || source == destination || amount <= 0; do
+      return -1;
+    fi
+    if self.rows.get(source) < amount; do
+      return -1;
+    fi
+    self.rows.set(source, self.rows.get(source) - amount);
+    self.rows.set(destination, self.rows.get(destination) + amount);
+    self.revision = next;
+    return 1;
+  }
+  pub fnc balance(int row): int {
+    return self.rows.get(row);
+  }
+end
+
+fnc check(bool condition, String scenario): void {
+  if !condition; do
+    rt fail(scenario);
+  fi
+}
+
+pub fnc replay_fixture(): void {
+  let mut ReplayState db = new ReplayState();
+  check(db.apply(1, 0, 1, 35) == 1, "first frame");
+  check(db.apply(1, 0, 1, 35) == -1, "duplicate frame rejected");
+  check(db.apply(3, 1, 2, 40) == -1, "revision gap rejected");
+  check(db.apply(2, 1, 2, 40) == 1, "second frame");
+  check(db.balance(0) == 65 && db.balance(1) == 15 && db.balance(2) == 40, "reconstructed snapshot");
+}

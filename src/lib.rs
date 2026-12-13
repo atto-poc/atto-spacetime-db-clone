@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
-//! A small, in-memory database actor. No network or disk durability.
+//! A small database actor with optional local WAL persistence.
+pub mod durable;
 use std::collections::BTreeMap;
 use std::sync::mpsc::{self, SyncSender};
 use std::thread::{self, JoinHandle};
@@ -39,6 +40,8 @@ pub enum Error {
     FutureRevision,
     InvalidHistory,
     Closed,
+    Storage,
+    Poisoned,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -47,6 +50,7 @@ pub struct Snapshot {
     pub rows: [u64; 3],
 }
 
+#[derive(Clone)]
 pub struct Database {
     rows: [u64; 3],
     ids: BTreeMap<u64, Commit>,
@@ -121,7 +125,7 @@ impl Database {
 
 enum Message {
     Reduce(Transfer, mpsc::Sender<Result<Outcome, Error>>),
-    Snapshot(mpsc::Sender<Snapshot>),
+    Snapshot(mpsc::Sender<Result<Snapshot, Error>>),
     Changes(u64, mpsc::Sender<Result<Vec<Commit>, Error>>),
     Stop,
 }
@@ -135,9 +139,17 @@ pub struct DatabaseActor {
 
 impl DatabaseActor {
     pub fn spawn(mailbox_capacity: usize) -> std::io::Result<Self> {
+        Self::spawn_with(Storage::Memory(Database::default()), mailbox_capacity)
+    }
+
+    /// Move an exclusively owned durable database into a single-owner worker.
+    pub fn spawn_durable(db: durable::DurableDatabase, mailbox_capacity: usize) -> std::io::Result<Self> {
+        Self::spawn_with(Storage::Durable(db), mailbox_capacity)
+    }
+
+    fn spawn_with(mut db: Storage, mailbox_capacity: usize) -> std::io::Result<Self> {
         let (tx, rx) = mpsc::sync_channel(mailbox_capacity);
         let worker = thread::Builder::new().name("database-actor".into()).spawn(move || {
-            let mut db = Database::default();
             while let Ok(msg) = rx.recv() {
                 match msg {
                     Message::Reduce(t, reply) => { let _ = reply.send(db.reduce(t)); }
@@ -159,7 +171,7 @@ impl DatabaseActor {
     pub fn snapshot_blocking(&self) -> Result<Snapshot, Error> {
         let (tx, rx) = mpsc::channel();
         self.tx.send(Message::Snapshot(tx)).map_err(|_| Error::Closed)?;
-        rx.recv().map_err(|_| Error::Closed)
+        rx.recv().map_err(|_| Error::Closed)?
     }
 
     pub fn changes_after_blocking(&self, revision: u64) -> Result<Vec<Commit>, Error> {
@@ -175,6 +187,40 @@ impl Drop for DatabaseActor {
         let _ = self.tx.send(Message::Stop);
         if let Some(worker) = self.worker.take() {
             let _ = worker.join();
+        }
+    }
+}
+
+enum Storage {
+    Memory(Database),
+    Durable(durable::DurableDatabase),
+}
+
+fn storage_error(error: durable::WalError) -> Error {
+    match error {
+        durable::WalError::Domain(e) => e,
+        durable::WalError::Poisoned => Error::Poisoned,
+        _ => Error::Storage,
+    }
+}
+
+impl Storage {
+    fn reduce(&mut self, t: Transfer) -> Result<Outcome, Error> {
+        match self {
+            Self::Memory(db) => db.reduce(t),
+            Self::Durable(db) => db.reduce(t).map_err(storage_error),
+        }
+    }
+    fn snapshot(&self) -> Result<Snapshot, Error> {
+        match self {
+            Self::Memory(db) => Ok(db.snapshot()),
+            Self::Durable(db) => db.snapshot().map_err(storage_error),
+        }
+    }
+    fn changes_after(&self, r: u64) -> Result<Vec<Commit>, Error> {
+        match self {
+            Self::Memory(db) => db.changes_after(r),
+            Self::Durable(db) => db.changes_after(r).map_err(storage_error),
         }
     }
 }

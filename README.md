@@ -51,3 +51,14 @@ guarantee across different producer threads.
 6. Benchmark latency, throughput, memory and recovery against pinned workloads.
 
 See docs/invariants.md for the initial verification contract.
+
+## Local WAL prototype (milestone 2)
+
+Rust now includes an opt-in single-owner file WAL with sync-before-publication,
+strict restart validation and explicit incomplete-tail repair. The original
+in-memory API remains unchanged. Use `durable::DurableDatabase::create` or
+`open`, then `DatabaseActor::spawn_durable` to run it through the mailbox.
+See [WAL v1](docs/wal-v1.md) for the failure model, limitations and test plan.
+The Atto replay fixture in `design/replay_contract.atto` is NOT_EXECUTED and
+outside package source roots; it does not implement storage. Earlier in-memory
+limits above still apply to the original API.
