@@ -19,3 +19,6 @@ jobs:
         run: cargo +1.85.1 test --locked --offline
       - name: Release contract tests
         run: cargo +1.85.1 test --locked --offline --release
+
+      - name: Finite WAL state graph and mutation gate
+        run: node formal/wal-model.mjs
