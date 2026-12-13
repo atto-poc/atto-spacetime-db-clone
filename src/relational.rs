@@ -77,17 +77,17 @@ impl<R: Row> Default for Relation<R> {
 }
 
 impl<R: Row> Relation<R> {
-    fn insert(&mut self, row: R) -> Result<(), RelationError> {
+    fn insert(&mut self, row: &R) -> Result<(), RelationError> {
         if !row.valid() { return Err(RelationError::InvalidRow); }
         if self.rows.contains_key(&row.id()) { return Err(RelationError::DuplicatePrimary); }
         if self.index.contains_key(row.unique()) { return Err(RelationError::DuplicateUnique); }
         if self.rows.len() >= MAX_ROWS { return Err(RelationError::RowLimit); }
         self.index.insert(row.unique().to_owned(), row.id());
-        self.rows.insert(row.id(), row);
+        self.rows.insert(row.id(), row.clone());
         Ok(())
     }
 
-    fn replace(&mut self, row: R) -> Result<(), RelationError> {
+    fn replace(&mut self, row: &R) -> Result<(), RelationError> {
         if !row.valid() { return Err(RelationError::InvalidRow); }
         let old = self.rows.get(&row.id()).ok_or(RelationError::MissingPrimary)?;
         if self.index.get(row.unique()).is_some_and(|id| *id != row.id()) {
@@ -96,7 +96,7 @@ impl<R: Row> Relation<R> {
         let old_key = old.unique().to_owned();
         self.index.remove(&old_key);
         self.index.insert(row.unique().to_owned(), row.id());
-        self.rows.insert(row.id(), row);
+        self.rows.insert(row.id(), row.clone());
         Ok(())
     }
 
@@ -136,11 +136,11 @@ impl Catalog {
         let mut staged = self.clone();
         for op in batch {
             match op {
-                Operation::InsertProduct(row) => staged.products.insert(row.clone())?,
-                Operation::ReplaceProduct(row) => staged.products.replace(row.clone())?,
+                Operation::InsertProduct(row) => staged.products.insert(row)?,
+                Operation::ReplaceProduct(row) => staged.products.replace(row)?,
                 Operation::DeleteProduct(id) => staged.products.delete(*id)?,
-                Operation::InsertOrder(row) => staged.orders.insert(row.clone())?,
-                Operation::ReplaceOrder(row) => staged.orders.replace(row.clone())?,
+                Operation::InsertOrder(row) => staged.orders.insert(row)?,
+                Operation::ReplaceOrder(row) => staged.orders.replace(row)?,
                 Operation::DeleteOrder(id) => staged.orders.delete(*id)?,
             }
         }
