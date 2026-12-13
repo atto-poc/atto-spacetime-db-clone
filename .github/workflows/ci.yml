@@ -22,3 +22,6 @@ jobs:
 
       - name: Finite WAL state graph and mutation gate
         run: node formal/wal-model.mjs
+
+      - name: Finite relational model and mutation gate
+        run: node formal/relational-model.mjs
