@@ -1,0 +1,19 @@
+// PROPOSED Atto actor surface, intentionally outside package source roots.
+// This is a design sketch, not a compiler-verified entry point.
+// A reducer must not suspend inside the transaction. Publish changes only after
+// commit. Client-visible errors must be handled; actor state remains sealed.
+//
+// define actor Database extends TransactionalActor as
+//   state:
+//     // Typed tables, committed revision, request deduplication index.
+//   receive(Transfer request):
+//     // handle_state(critical-write ...)
+//     // Validate the whole transition; commit rows + revision + change record.
+//   receive(SnapshotRequest request):
+//     // handle_state(critical-read ...)
+//     // Return consistent snapshot and revision.
+//   receive(ChangesAfter request):
+//     // Return committed changes strictly after requested revision.
+// end
+//
+// Next: replace this sketch with actual checked actor syntax and typed messages.

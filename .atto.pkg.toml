@@ -1,0 +1,16 @@
+schema_version = "1"
+
+[project]
+name = "atto-spacetime-db-clone"
+version = "0.1.0"
+root = "."
+
+[source]
+roots = ["src"]
+import_paths = []
+
+[entrypoints]
+main = "src/main.atto"
+
+[build]
+library_profile = "std"
