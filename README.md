@@ -62,3 +62,7 @@ See [WAL v1](docs/wal-v1.md) for the failure model, limitations and test plan.
 The Atto replay fixture in `design/replay_contract.atto` is NOT_EXECUTED and
 outside package source roots; it does not implement storage. Earlier in-memory
 limits above still apply to the original API.
+
+## Typed relational prototype
+
+The independent in-memory `relational::Catalog` supports indexed typed product and order tables, bounded batches, atomic publication and deferred foreign keys. It is not yet wired to the actor/WAL. See [semantics and limits](docs/relational.md).
